@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026 前線溝通議題儀表板</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --surface2: #f2f1ee;
+    --border: #e4e2dd;
+    --border2: #d0cec9;
+    --text: #1a1916;
+    --text2: #6b6962;
+    --text3: #9b9890;
+    --accent: #1a4fa0;
+    --accent-bg: #e8eef8;
+    --green: #2e7d32;
+    --green-bg: #e8f5e9;
+    --amber: #7c5000;
+    --amber-bg: #fff3cd;
+    --red: #b71c1c;
+    --red-bg: #fdecea;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.07);
+  }
+  html { font-size: 15px; }
+  body {
+    font-family: -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .header-logo {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    color: white; font-size: 14px; font-weight: 700; letter-spacing: -0.5px;
+  }
+  .header-title { font-size: 15px; font-weight: 600; color: var(--text); }
+  .header-sub { font-size: 12px; color: var(--text3); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .upload-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; color: var(--text2);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 5px 12px;
+    cursor: pointer;
+    background: var(--surface);
+    transition: background 0.15s, border-color 0.15s;
+    user-select: none;
+  }
+  .upload-label:hover { background: var(--surface2); border-color: var(--accent); }
+  .updated-tag { font-size: 12px; color: var(--text3); }
+
+  /* ── Layout ── */
+  .main { max-width: 1280px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+
+  /* ── Metrics ── */
+  .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 1.25rem; }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .metric-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 5px; }
+  .metric-value { font-size: 28px; font-weight: 700; line-height: 1; }
+  .metric-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+  .mv-blue  { color: var(--accent); }
+  .mv-amber { color: var(--amber); }
+  .mv-green { color: var(--green); }
+  .mv-red   { color: var(--red); }
+
+  /* ── Charts Row ── */
+  .charts-row { display: grid; grid-template-columns: 260px 1fr 1fr; gap: 10px; margin-bottom: 1.25rem; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card-title { font-size: 12px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px; }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .legend-count { margin-left: auto; font-weight: 600; color: var(--text); }
+
+  /* ── Filters ── */
+  .filter-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    box-shadow: var(--shadow);
+  }
+  .filter-label { font-size: 12px; color: var(--text3); white-space: nowrap; }
+  select {
+    font-size: 13px;
+    color: var(--text);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    cursor: pointer;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.15s;
+  }
+  select:hover, select:focus { border-color: var(--accent); }
+  .filter-spacer { flex: 1; }
+  .result-count { font-size: 12px; color: var(--text3); white-space: nowrap; }
+
+  /* ── Table ── */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  thead th {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 10px 12px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  tbody td {
+    font-size: 13px;
+    color: var(--text);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--surface2); }
+  .col-no   { width: 44px; }
+  .col-title { width: 26%; }
+  .col-dept  { width: 13%; }
+  .col-owner { width: 10%; }
+  .col-level { width: 80px; }
+  .col-ch    { width: 22%; }
+  .col-start { width: 100px; }
+  .col-end   { width: 100px; }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .b-support  { background: var(--accent-bg); color: var(--accent); }
+  .b-action   { background: var(--amber-bg); color: var(--amber); }
+  .b-rule     { background: var(--red-bg); color: var(--red); }
+  .ch-tag {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-size: 10px;
+    color: var(--text2);
+    padding: 1px 5px;
+    margin: 1px 2px 1px 0;
+  }
+
+  /* ── Pagination ── */
+  .pagination { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 14px; border-top: 1px solid var(--border); }
+  .page-btn {
+    padding: 5px 11px;
+    font-size: 13px;
+    border: 1px solid var(--border2);
+    border-radius: 5px;
+    background: var(--surface);
+    cursor: pointer;
+    color: var(--text);
+    font-family: inherit;
+    transition: background 0.12s;
+  }
+  .page-btn:hover:not(:disabled) { background: var(--surface2); border-color: var(--accent); }
+  .page-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .page-btn:disabled { opacity: 0.4; cursor: default; }
+  .page-info { font-size: 12px; color: var(--text3); padding: 0 6px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 1000px) {
+    .metrics { grid-template-columns: repeat(3, 1fr); }
+    .charts-row { grid-template-columns: 1fr 1fr; }
+    .charts-row .card:first-child { display: none; }
+  }
+  @media (max-width: 680px) {
+    .main { padding: 1rem; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .charts-row { grid-template-columns: 1fr; }
+    .col-owner, .col-start, .col-end { display: none; }
+  }
+
+  /* ── SharePoint Modal ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.35); z-index: 200;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: 14px;
+    padding: 1.75rem; width: 520px; max-width: 92vw;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+  }
+  .modal-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .modal-sub { font-size: 13px; color: var(--text2); margin-bottom: 1.25rem; line-height: 1.6; }
+  .modal-input {
+    width: 100%; font-size: 13px; padding: 9px 12px;
+    border: 1px solid var(--border2); border-radius: 7px;
+    font-family: inherit; color: var(--text); background: var(--surface2);
+    outline: none; transition: border-color 0.15s; margin-bottom: 10px;
+  }
+  .modal-input:focus { border-color: var(--accent); }
+  .modal-hint {
+    font-size: 11.5px; color: var(--text3);
+    background: var(--surface2); border-radius: 6px;
+    padding: 8px 12px; margin-bottom: 1.25rem; line-height: 1.7;
+  }
+  .modal-hint b { color: var(--text2); }
+  .modal-btns { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+  .btn-primary {
+    padding: 7px 18px; font-size: 13px; font-family: inherit;
+    background: var(--accent); color: white;
+    border: none; border-radius: 6px; cursor: pointer; transition: opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-ghost {
+    padding: 7px 14px; font-size: 13px; font-family: inherit;
+    background: none; color: var(--text2);
+    border: 1px solid var(--border2); border-radius: 6px; cursor: pointer;
+  }
+  .btn-ghost:hover { background: var(--surface2); }
+  .btn-danger-ghost {
+    padding: 7px 14px; font-size: 13px; font-family: inherit;
+    background: none; color: var(--red); border: 1px solid var(--border2);
+    border-radius: 6px; cursor: pointer; margin-right: auto;
+  }
+  .btn-danger-ghost:hover { background: var(--red-bg); }
+  .sync-status { font-size: 12px; color: var(--text3); display: flex; align-items: center; gap: 5px; }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border2); flex-shrink:0; }
+  .sync-dot.ok { background: var(--green); }
+  .sync-dot.err { background: var(--red); }
+  .sync-dot.loading { background: var(--amber); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .sp-btn {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; color: var(--text2);
+    border: 1px solid var(--border2); border-radius: 6px;
+    padding: 5px 12px; cursor: pointer; background: var(--surface);
+    transition: background 0.15s, border-color 0.15s; font-family: inherit;
+  }
+  .sp-btn:hover { background: var(--surface2); border-color: var(--accent); }
+  .sp-btn.linked { border-color: var(--green); color: var(--green); }
+
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="header-logo">信</div>
+    <div>
+      <div class="header-title">前線溝通議題儀表板</div>
+      <div class="header-sub" id="updated-tag">2026 年度</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="sync-status" id="sync-status" style="display:none;">
+      <div class="sync-dot" id="sync-dot"></div>
+      <span id="sync-text"></span>
+    </div>
+    <button class="sp-btn" id="sp-btn" onclick="openSpModal()" title="設定 SharePoint 自動同步">
+      ☁ 雲端同步設定
+    </button>
+    <label class="upload-label" title="手動上傳更換檔案">
+      ↑ 本機上傳
+      <input type="file" id="file-input" accept=".csv,.xlsx,.xls" style="display:none;">
+    </label>
+  </div>
+</header>
+
+<!-- SharePoint Modal -->
+<div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this)closeSpModal()">
+  <div class="modal">
+    <div class="modal-title">☁ 設定 Google Sheets / OneDrive 自動同步</div>
+    <div class="modal-sub">設定後，每次開啟儀表板會自動從 Google Sheets 或 OneDrive 抓取最新資料，所有人都能看到一致版本。</div>
+    <input class="modal-input" id="sp-url-input" type="url" placeholder="貼上 SharePoint / OneDrive 分享連結…">
+    <div class="modal-hint">
+      <b>Google Sheets（推薦）</b><br>
+      1. 試算表右上角「共用」→「知道連結的人可以檢視」<br>
+      2. 複製連結貼到上方，格式：<code>docs.google.com/spreadsheets/d/…</code><br><br>
+      <b>OneDrive / SharePoint</b><br>
+      3. 對檔案按右鍵 → 共用 → 「知道連結的人均可檢視」<br>
+      4. 複製連結貼到上方
+    </div>
+    <div class="modal-btns">
+      <button class="btn-danger-ghost" id="sp-clear-btn" onclick="clearSpUrl()" style="display:none;">清除連結</button>
+      <button class="btn-ghost" onclick="closeSpModal()">取消</button>
+      <button class="btn-primary" onclick="saveSpUrl()">儲存並立即同步</button>
+    </div>
+  </div>
+</div>
+
+<main class="main">
+  <!-- Metrics -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">總議題數</div>
+      <div class="metric-value mv-blue" id="m-total">—</div>
+      <div class="metric-sub">本期所有宣導議題</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">規範級</div>
+      <div class="metric-value mv-red" id="m-rule">—</div>
+      <div class="metric-sub">強制執行</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">施策級</div>
+      <div class="metric-value mv-amber" id="m-action">—</div>
+      <div class="metric-sub">重點推動</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">支持級</div>
+      <div class="metric-value mv-green" id="m-support">—</div>
+      <div class="metric-sub">一般宣導</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">負責單位數</div>
+      <div class="metric-value" id="m-depts">—</div>
+      <div class="metric-sub">跨部門協作</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title">分級分布</div>
+      <div style="position:relative;height:160px;">
+        <canvas id="levelChart" role="img" aria-label="議題分級分布圓餅圖"></canvas>
+      </div>
+      <div class="legend" id="level-legend"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">各月議題數量</div>
+      <div style="position:relative;height:200px;">
+        <canvas id="monthChart" role="img" aria-label="各月議題數量長條圖"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">宣導管道使用</div>
+      <div style="position:relative;height:200px;">
+        <canvas id="channelChart" role="img" aria-label="宣導管道使用橫向長條圖"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filter-bar">
+    <span class="filter-label">篩選</span>
+    <select id="f-level" onchange="applyFilters()">
+      <option value="">全部分級</option>
+      <option value="規範級">規範級</option>
+      <option value="施策級">施策級</option>
+      <option value="支持級">支持級</option>
+    </select>
+    <select id="f-dept" onchange="applyFilters()">
+      <option value="">全部單位</option>
+    </select>
+    <select id="f-channel" onchange="applyFilters()">
+      <option value="">全部管道</option>
+      <option value="首頁">首頁</option>
+      <option value="Email">Email</option>
+      <option value="店主管月會">店主管月會</option>
+      <option value="秘書月會">秘書月會</option>
+      <option value="全公司月會">全公司月會</option>
+      <option value="區主管交流會">區主管交流會</option>
+      <option value="秘書季會">秘書季會</option>
+    </select>
+    <select id="f-month" onchange="applyFilters()">
+      <option value="">全部月份</option>
+      <option value="2025-12">2025年12月</option>
+      <option value="2026-01">2026年1月</option>
+      <option value="2026-02">2026年2月</option>
+      <option value="2026-03">2026年3月</option>
+      <option value="2026-04">2026年4月</option>
+      <option value="2026-05">2026年5月</option>
+      <option value="2026-06">2026年6月以後</option>
+    </select>
+    <div class="filter-spacer"></div>
+    <span class="result-count" id="result-count"></span>
+  </div>
+
+  <!-- Table -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="col-no">#</th>
+          <th class="col-title">議題名稱</th>
+          <th class="col-dept">負責單位</th>
+          <th class="col-owner">負責同仁</th>
+          <th class="col-level">分級</th>
+          <th class="col-ch">宣導管道</th>
+          <th class="col-start">開始日期</th>
+          <th class="col-end">結束日期</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="pagination" id="pagination"></div>
+  </div>
+</main>
+
+<script>
+const EMBEDDED_DATA = [{"title": "信義君子全國遴選活動", "purpose": "推廣信義君子全國遴選活動", "audience": "全體業務同仁;代書同仁", "level": "支持級", "plan": "其他", "dept": "客戶服務部", "owner": "張傳薇", "start": "2026-01-01", "end": "2026-01-07", "channels": ["首頁"], "notes": ""}, {"title": "備份宣導", "purpose": "提醒同仁要定期備份資料", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "資服資安管理部", "owner": "洪偉益", "start": "2026-01-22", "end": "2026-01-28", "channels": ["首頁"], "notes": ""}, {"title": "新制開整洽詢機制與流程說明", "purpose": "了解新舊制差異與新流程", "audience": "區主管;店長;全體業務同仁;秘書", "level": "施策級", "plan": "其他", "dept": "業務服務部", "owner": "林宗漢", "start": "2026-01-05", "end": "2026-01-31", "channels": ["首頁", "Email", "店主管月會", "秘書月會"], "notes": "支援單位：仲介產品部-李明蓉"}, {"title": "業務獎金負數原則說明", "purpose": "秘書聽完後，需在核薪作業及薪資發放時，了解獎金及待結算獎金如何計算，另外在業務同仁離職時，是否需繳回款項。", "audience": "秘書", "level": "規範級", "plan": "其他", "dept": "人力資源部", "owner": "葉小喬", "start": "2026-01-13", "end": "", "channels": ["秘書月會"], "notes": "無"}, {"title": "響應政府綠色政策與帶動產業之信義作為", "purpose": "讓分店知道政策趨勢及產調揭示方式", "audience": "店長;全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "鑑價部", "owner": "黃芸琇", "start": "2025-12-08", "end": "2025-12-12", "channels": ["首頁", "Email", "店主管月會"], "notes": "1.議題內容不可以先曝光給分店(怕同業搶先)。 2.想在公司高層與政府官員儀式(目前還沒收到確切時間)結束後，透過1月線上店長會議(可能2~3分鐘)，讓店長知道政策趨勢及產調揭示方式  3.需要業服一起互動，幫忙想一下給店長看的內容"}, {"title": "臺中是優良不動產經紀人員得獎公告", "purpose": "表揚得獎優秀同仁，鼓勵其他同仁效法追求優秀卓越的夢想!", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "沈杏宜", "start": "2025-12-18", "end": "2025-12-24", "channels": ["首頁"], "notes": ""}, {"title": "業務招募行銷圖資分享", "purpose": "邀請同仁多多轉傳業務招募行銷圖資給親友，增加人才招募職缺曝光", "audience": "全體業務同仁;店長", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2025-12-24", "end": "2025-12-31", "channels": ["首頁"], "notes": ""}, {"title": "2026修法重點宣導", "purpose": "讓同仁了解2026年新修法相關內容", "audience": "秘書", "level": "規範級", "plan": "其他", "dept": "人力資源部", "owner": "施淳雅", "start": "2026-01-01", "end": "2026-01-07", "channels": ["首頁", "秘書月會"], "notes": ""}, {"title": "不動產交易稅費試算「萬件順稅系統」之銷售貸款試算功能", "purpose": "1.推廣一站式稅費試算中的「銷售貸款試算」功能。 \n2.透過銷售貸款試算，輔助銷售講解。 \n3.試算結果提供多元格式分享，包含PDF與圖片。", "audience": "區主管;店長;全體業務同仁;秘書", "level": "支持級", "plan": "其他", "dept": "關企幕僚服務部", "owner": "劉珮君", "start": "2025-12-31", "end": "2026-01-09", "channels": ["首頁"], "notes": ""}, {"title": "臺南市地政局優良不動產經紀人員頒獎", "purpose": "公告得獎人，給與榮耀感分享他人，發揮影響力，影響更多人一起努力，參選。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "殷雅鍛", "start": "2025-12-29", "end": "2026-01-01", "channels": ["首頁"], "notes": ""}, {"title": "2026信義房屋MA計畫", "purpose": "2026信義房屋MA計畫招募，提升人才密度。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-1表", "dept": "人力資源部", "owner": "劉孟婷", "start": "2026-02-09", "end": "2026-04-07", "channels": ["首頁", "Email"], "notes": ""}, {"title": "高雄市地政局優良不動產經紀人員頒獎 公告得獎人", "purpose": "公告得獎人，給與榮耀感分享他人，發揮影響力，影響更多人一起努力，參選。", "audience": "店長;區主管;秘書;幕僚;高雄市業務同仁", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "陳祈佑", "start": "2025-12-29", "end": "2025-12-31", "channels": ["首頁"], "notes": ""}, {"title": "社區經營的好幫手：社區幫", "purpose": "社區幫如何成為同仁經營社區的談資", "audience": "店長", "level": "支持級", "plan": "B-2表", "dept": "生態圈事業處", "owner": "黃柏瑋", "start": "2026-01-13", "end": "2026-02-02", "channels": ["店主管月會", "秘書月會"], "notes": ""}, {"title": "外網搜尋改版", "purpose": "外網搜尋進行改版，主要亮點：\n亮點一  擴充搜尋結果 用途與機能查找大升級\t\n主要用途、次要用途、物件區分符合條件，就能被找到，工業區的公寓、帶土地的透天，通通有機會！\n幫你自動上標，增加被篩選到的機會——只要物件頁地圖有呈現相關機能，就納入近捷運、近市場、近學校、近超市、近公園的篩選中。\n亮點二 熱門地點搜尋 不只社區、路段、學校，地標也能找\n三井Outlet、天母SOGO、京華城購物中心、大安森林公園、松山文創園區、士林夜市、碧潭風景區、宏匯廣場，熱門地標輕鬆找～\t\n亮點三　重點標籤新增\t增加0房格局、預售屋、有電梯、有影片、新降價標籤\n讓毛胚屋、開放式格局物件，更容易被找到；新增重點常用標籤並鼓勵有影片、積極求售的物件取得曝光！\t\n透過搜尋改版，在多種條件的測試中，最低提升5%物件曝光，最高達30%以上曝光。", "audience": "全體業務同仁;店長;區主管", "level": "支持級", "plan": "B-2表", "dept": "網站運營管理部", "owner": "李高賞", "start": "2026-01-05", "end": "2026-01-11", "channels": ["首頁"], "notes": ""}, {"title": "元旦_前後工作事項CHECK LIST及海報", "purpose": "門市1/1當天店休，前中後作業事項提醒", "audience": "店長;全體業務同仁;秘書", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李沛玟", "start": "2025-12-26", "end": "2026-01-01", "channels": ["首頁"], "notes": ""}, {"title": "圓夢行動-宣導帶看報表需輸入客戶全名", "purpose": "針對業務同仁，宣導帶看報表需輸入客戶全名，如此客戶可以獲得圓夢活動賞屋禮抽獎資格，成為跟客戶溝通的話題，以正面互動增加客戶信任感。", "audience": "全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "行銷部", "owner": "孫以琳", "start": "2025-12-29", "end": "2026-01-04", "channels": ["首頁"], "notes": "須請協助開啟內網橫幅banner上架權限，感謝幫忙"}, {"title": "2026年第一季業務內部推薦獎金", "purpose": "清楚內推機制", "audience": "全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "人力資源部", "owner": "李恒道", "start": "2026-01-05", "end": "2026-01-12", "channels": ["首頁"], "notes": ""}, {"title": "2026年_圓夢行動推動時程及系統說明", "purpose": "讓主管與同仁清楚了解 1 月份圓夢行動的設定時程與系統操作方式，以利後續順利完成各項設定與推動。", "audience": "區主管;店長;全體業務同仁;秘書", "level": "施策級", "plan": "A表", "dept": "業務服務部", "owner": "康雅菁", "start": "2026-01-05", "end": "2026-01-11", "channels": ["首頁", "Email", "店主管月會", "秘書月會"], "notes": ""}, {"title": "人才招募行銷圖資-1月寫信款", "purpose": "提供人才招募行銷圖資，邀請同仁轉發給潛在求職者，增加業務職缺曝光與內推可能", "audience": "全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2026-01-06", "end": "2026-01-12", "channels": ["首頁"], "notes": "已發布行銷大補帖，公告(活動訊息)會導到此連結請同仁轉傳行銷圖資：https://eip.intra.sinyi.com.tw/NUPPro/EIP/Discuss/Content/R3JvdXBJRD0zMDJFMEE4QkRCODQ0NTYwQkE="}, {"title": "【社區服務背心2.0(個人版)】費用調整為分店成本及新增尺碼說明", "purpose": "向分店公告說明社區服務背心2.0(個人版)費用調整為分店成本及新增尺碼的事項", "audience": "全體業務同仁;店長;秘書;區主管", "level": "施策級", "plan": "其他", "dept": "行銷部", "owner": "吳佩芸", "start": "2026-01-07", "end": "2026-01-18", "channels": ["首頁"], "notes": ""}, {"title": "【分店佈置物更換通知】請下架《信義圓夢行動》布置物，並更換回(上市公司模範生)靜貼/布招", "purpose": "請分店下架《信義圓夢行動》布置物，並更換回(上市公司模範生)靜貼/布招", "audience": "秘書;店長", "level": "施策級", "plan": "其他", "dept": "行銷部", "owner": "吳佩芸", "start": "2026-01-06", "end": "2026-01-11", "channels": ["首頁"], "notes": ""}, {"title": "義點通信義居家專家上線 居家大小事 一問就通", "purpose": "1.讓同仁知道義點通內有居家服務專家上線，當同仁自己或客戶有居家服務相關諮詢時可進行使用(例如搬家、清潔、裝潢設計等等)。\n2.同時再次喚醒同仁，公司內網有義點通功能可以進行使用。", "audience": "集團全題同仁", "level": "支持級", "plan": "其他", "dept": "生態圈事業處", "owner": "張延瑋", "start": "2026-01-12", "end": "2026-01-18", "channels": ["首頁"], "notes": ""}, {"title": "實登資料運用及成交行情表資料時間之說明與宣導", "purpose": "說明內政部實價登錄官網及信義取得資料之時間落差問題，以及成交行情表內的實登資訊【最新申購時間】、【資料最新登記時間】及【資料最新揭露時間】之呈現與解說方式，以利同仁在客戶服務過程中能有效說明資訊提供範圍及官方公布資訊時間差的問題。\n同時再次宣導「實登車位資訊分拆之回報流程」及「實登官網資訊下架之回報處理流程」。", "audience": "店長;全體業務同仁;秘書", "level": "支持級", "plan": "其他", "dept": "不動產企研室", "owner": "李健銘", "start": "2026-01-19", "end": "2026-03-13", "channels": ["首頁", "店主管月會"], "notes": ""}, {"title": "地方創生基金會2026大師講座-周先生「如何成為富爸爸」", "purpose": "邀請信義同仁一同參與講座", "audience": "幕僚;全體業務同仁", "level": "支持級", "plan": "其他", "dept": "公益事業", "owner": "蕭喬云", "start": "2026-01-08", "end": "2026-01-13", "channels": ["首頁"], "notes": ""}, {"title": "1/20臺北市都市更新處-詹育齊處長主講「都更八箭—老宅換新衣」講座—台北市公會活動訊息", "purpose": "講座資訊分享", "audience": "台北市業務夥伴", "level": "支持級", "plan": "其他", "dept": "行銷部", "owner": "王昱程", "start": "2026-01-09", "end": "2026-01-16", "channels": ["首頁", "Email"], "notes": ""}, {"title": "社區幫2026年曆與信義生態圈DM寄送", "purpose": "一、寄送內容\n\n1. 2026 年曆\n2. 三折頁 DM：介紹「社區幫」與「信義居家」服務內容\n\n二、使用建議\n\n1. 年曆：可由業務同仁自行留用，或作為拜訪、經營社區時，致贈社區管理員、管委、總幹事等對象之實用贈品。\n2. 三折頁 DM：可於接待客戶、說明服務，或客戶成交後，搭配介紹信義生態圈與後續居住服務使用。\n\n三、寄送與發放方式\n\n本次物料將統一寄送至 各區舉辦店長會議的分店，請各店 店長於會議後協助帶回，並轉發給分店業務同仁使用。\n\n四、電子檔補充說明\n\n後續寄送信件將附上三折頁 PDF 電子檔，若分店有額外數量需求，可自行下載電子檔後印製使用", "audience": "全體業務同仁;店長;秘書", "level": "支持級", "plan": "其他", "dept": "生態圈事業處", "owner": "黃柏瑋", "start": "2026-01-16", "end": "2026-01-22", "channels": ["首頁", "Email"], "notes": ""}, {"title": "115年度『分店應揭示文件』更新通知", "purpose": "台北市仲介公會年度會員證書已更新，請所轄分店務必列印並於營業廳揭示，『分店應揭示文件』作業細節請參考 [文件更新說明] 及附件5份，另附件(A-1及A-2) (B-1及B-2)同步更新在\\\\nt154\\秘書分享區\\◇分店應揭示文件，若有需要請自行存取。", "audience": "秘書", "level": "施策級", "plan": "其他", "dept": "行銷部", "owner": "王昱程", "start": "2026-01-15", "end": "2026-01-23", "channels": ["首頁"], "notes": ""}, {"title": "物件明細「該層戶數」盤點通知", "purpose": "請業務同仁於2/3-2/12針對庫存物件之\"該層戶數\"進行盤點維護，內外網將統一將原本＂每樓戶數＂調整為＂該層戶數\"，以解決原本欄位定義不清使客戶產生疑義的問題", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "仲介產品部", "owner": "陳鄭淡汝", "start": "2026-02-03", "end": "2026-02-12", "channels": ["首頁"], "notes": ""}, {"title": "555招募專案-雙北桃竹年前報到多領5萬", "purpose": "同仁可積極邀約適合的親友加入公司，除了親友年前報到可多領5萬卡位金，同仁內推最高領1.3萬推薦獎金，同時有助於填補第一線業務人力缺口", "audience": "全體業務同仁;區主管;店長;秘書;幕僚", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2026-01-16", "end": "2026-01-31", "channels": ["首頁", "Email"], "notes": "已發布公告，再請學長協助審核"}, {"title": "信義學堂2026新年音樂會", "purpose": "2026 年初信義學堂將以一場跨世代的親子音樂會，透過孩子的視角，用最純真的音符，希望在人心浮動、充滿雜訊的世代，重新探索「相信」的可能。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-01-20", "end": "2026-01-23", "channels": ["首頁"], "notes": ""}, {"title": "信義學堂台中場│用「自然」陪伴自己和他人—遇見專屬的自然療癒力", "purpose": "2011年四月，信義學堂開啟知識大門，除了邀請積極學習的聽眾一同成長，也是北部同仁們的重要學習場域。為了擴大信義學堂的社會影響力，將優質的內容帶給北部地區以外的聽眾與同仁，將首次離開台北，以行動學堂的方式為台中地區的朋友帶來自然的療癒力量", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-02-02", "end": "2026-02-06", "channels": ["首頁"], "notes": ""}, {"title": "信義學堂台中場│用「自然」陪伴自己和他人—遇見專屬的自然療癒力", "purpose": "綠色療癒力學院院長沈瑞琳將帶領同仁探索自然療癒如何融入生活、自在無負擔的陪伴自己，也可以作為陪伴他人或助人的可能，「先自助而後助人」。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-03-10", "end": "2026-03-13", "channels": ["首頁"], "notes": ""}, {"title": "安信建經1月活動【2026的命定願望🌟】_x000B_-訂閱安信電子報", "purpose": "1.提升【安信電子報】的訂閱人數\n2.活動安信建經【社群熱度】", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "安信安新", "owner": "古佩臻", "start": "2026-01-16", "end": "2026-01-18", "channels": ["首頁"], "notes": "謝謝~"}, {"title": "Podcast同仁投稿募集", "purpose": "同仁希望對外表現自己的專業、提升知名度，而podcast是一個可以讓同仁發揮的舞台，希望同仁聽完可以投稿，分享自己的服務經驗、房市觀察或者其他想說的話。希望除了同仁自己收聽節目之外，也能分享給客戶，提升客戶對公司的好感度。投稿就抽200即享券。", "audience": "店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "行銷部", "owner": "徐維序", "start": "2026-02-02", "end": "2026-02-12", "channels": ["首頁", "Email", "店主管月會", "秘書月會"], "notes": ""}, {"title": "碳標籤靜貼張貼作業事項", "purpose": "告訴分店碳標籤上架必要性及說明相關時程", "audience": "秘書;全體業務同仁;店長", "level": "施策級", "plan": "其他", "dept": "行銷部", "owner": "吳佩芸", "start": "2026-01-21", "end": "2026-01-27", "channels": ["首頁"], "notes": ""}, {"title": "官網物件明細頁優化專案", "purpose": "掌握新版介面位置：熟悉官網 Web 大小網新版介面，確保能引導客戶查看新增的資訊區塊 。", "audience": "全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "網站運營管理部", "owner": "朱昱僑", "start": "2026-03-04", "end": "2026-03-10", "channels": ["首頁"], "notes": ""}, {"title": "區主管圓夢論述能力展演", "purpose": "說明3/30的展演活動進行方式，以前提前能做哪些準備。", "audience": "區主管", "level": "施策級", "plan": "B-1表", "dept": "人才發展部", "owner": "鐘婉莉", "start": "2026-02-10", "end": "", "channels": ["區主管交流會"], "notes": "前面誤選1月月會時間，無法取消，請忽略。"}, {"title": "值班經理權限調整說明", "purpose": "回覆上次區主管提及值班經理權限疑慮與修正進度", "audience": "區主管", "level": "施策級", "plan": "其他", "dept": "業務服務部", "owner": "林宗漢", "start": "2026-02-10", "end": "", "channels": ["區主管交流會"], "notes": ""}, {"title": "成交後客戶經營：票券匣 × 信義居家 × 社區幫", "purpose": "延伸「成交」的關係，轉為長期居住生活服務經營", "audience": "全體業務同仁;店長;區主管;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "生態圈事業處", "owner": "陳紀叡", "start": "2026-02-02", "end": "", "channels": ["首頁", "全公司月會（幕僚）", "全公司月會（休息）", "店主管月會", "區主管交流會"], "notes": ""}, {"title": "2026Q1內推加碼", "purpose": "年後轉職期間推廣擴大內推效益", "audience": "全體業務同仁;幕僚;秘書;店長;區主管", "level": "支持級", "plan": "B-1表", "dept": "人力資源部", "owner": "李恒道", "start": "2026-01-22", "end": "2026-01-31", "channels": ["首頁"], "notes": ""}, {"title": "密級專案", "purpose": "本密級專案\n-業務作業相關\n-知道這件事\n-知道資源在哪裡\n-知道推進節奏", "audience": "秘書", "level": "施策級", "plan": "其他", "dept": "業務服務部", "owner": "洪子琪", "start": "2026-02-23", "end": "2026-01-30", "channels": ["首頁", "區主管交流會", "秘書月會"], "notes": "因為本案不確定性高，確定之後會重要且緊急故先填時間"}, {"title": "202602月會氛圍塑造 – 你最厲害快閃活動", "purpose": "為持續推進 2026 年「圓夢行動」精神，將以計劃性、每月展開的方式，逐步形塑可被同仁感受與延續的行動氛圍，讓圓夢精神落實於日常工作中。\n\n「你最厲害快閃活動」以月會場域為引動點，透過即時互動與延伸行動設計，轉化為持續行動的動能。", "audience": "全體業務同仁", "level": "支持級", "plan": "A表", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-02-02", "end": "2026-02-13", "channels": ["首頁"], "notes": ""}, {"title": "【清潔活動】除舊佈新換新貌，風生水起好運到！", "purpose": "「除舊佈新・全員來財日」以有趣且具話題性的方式，引導分店整潔行動，讓同仁在可持續的日常行動中，體感改變帶來的正向循環。\n\n(一)2/2-2/7 月會後｜正式炒熱\n內網橫幅上架分店短影音(3分鐘)+來財口訣，透過影音強化「整理＝迎財」的行動理由，且持續提醒 2/10 即將到來的「全員來財日(整理)」。\n\n(二)2/10～2/13｜全員來財日行動 (搭配農民曆，2/10、2/13是最宜打掃的日子，打掃完後會帶財)\n以店為單位，於活動期間完成分店大掃除，且拍攝3~6張成果照片上傳至表單，即可參加抽獎活動。\n(營業廳：1~2張、作業區：1~2張、廁所：1張)\n抽出參與活動的幸運分店，可獲得修繕基金1萬元(10間分店)，打造煥然一新的工作環境。", "audience": "區主管;店長;全體業務同仁", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-02-02", "end": "2026-02-13", "channels": ["首頁", "店主管月會", "經營實踐會"], "notes": ""}, {"title": "業務招募內、外推活動", "purpose": "向區主管說明即將推動的業務招募內推與外推活動方向，並請區主管協助轉達，邀請業務單位同仁後續配合活動推動、共同響應招募行動。", "audience": "區主管;全體業務同仁;秘書;店長", "level": "支持級", "plan": "A表", "dept": "人力資源部", "owner": "李恒道", "start": "2026-02-04", "end": "2026-02-13", "channels": ["首頁", "店主管月會", "區主管交流會"], "notes": ""}, {"title": "【重要提醒】密碼將於過年期間到期，請立即更新!", "purpose": "為避免春節期間或海外獎勵旅遊時，因密碼到期導致系統無法使用(信箱、VPN、AVAYA、TA3、Microsoft O365等）提前提醒密碼變更方式、設定原則", "audience": "密碼於2/13~2/27之間到期者", "level": "支持級", "plan": "其他", "dept": "資服資安管理部", "owner": "林恩慈", "start": "2026-02-02", "end": "2026-02-08", "channels": ["首頁", "Email"], "notes": ""}, {"title": "安信建經履約保證價金信託-2025 年獲信託公會肯定的創新信託服務獎", "purpose": "有「公會肯定」加持，讓同仁在第一線介紹服務時，敢說信義履保服務是被信託公會肯定的服務，也是好用的武器。", "audience": "信義房屋全體人員", "level": "支持級", "plan": "其他", "dept": "安信安新", "owner": "高安琪", "start": "2026-02-06", "end": "2026-02-08", "channels": ["首頁"], "notes": ""}, {"title": "萬件順稅_銷售貸款試算系統資訊與試算公式更新", "purpose": "說明萬件順稅系統中的「銷售貸款試算」功能更新，本次更新試算公式與物件資訊，提供使用同仁知悉功能之更新。", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "關企幕僚服務部", "owner": "劉珮君", "start": "2026-02-03", "end": "2026-02-09", "channels": ["首頁"], "notes": ""}, {"title": "即日起展開第5屆總部經營管理幕僚儲備幹部(MA)招募計畫，履歷收件至4/7!", "purpose": "1.此MA職缺不只有對外招募，也歡迎內部優秀的潛力人才參與\n2.歡迎將信義企業集團MA徵才訊息推薦給身邊的合適親友，一起成就大未來", "audience": "全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "人力資源部", "owner": "蘇雨純", "start": "2026-02-09", "end": "2026-02-14", "channels": ["首頁"], "notes": ""}, {"title": "成屋、土地買賣委託書條文修訂說明", "purpose": "因應內政部公告修正應記載事項，宣導相關修正條文內容", "audience": "秘書", "level": "規範級", "plan": "其他", "dept": "客戶服務部", "owner": "陳美華", "start": "2026-03-17", "end": "", "channels": ["秘書月會"], "notes": ""}, {"title": "2026社區一家徵件起跑", "purpose": "社區一家徵件訊息的傳播，對第一線業務同仁來說，是打開社區的敲門，讓社區居民知道信義房屋有這個公益計畫，協助社區圓夢，讓業務同仁從「房仲」升級成「社區夥伴」。也可藉此和里長、學校老師、社區管委會建立關係。長期下來累積品牌好感度，社區一家徵件不是多一個任務，而是多一個「不用只談買賣房、卻能建立信任」的機會。", "audience": "全體業務同仁;區主管;店長;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "陳美芳", "start": "2026-03-06", "end": "2026-02-12", "channels": ["首頁"], "notes": ""}, {"title": "2026公費健檢開跑了", "purpose": "再次宣導說明2026公費健檢內容及規則，同仁權益福利不流失。", "audience": "秘書", "level": "支持級", "plan": "其他", "dept": "人力資源部", "owner": "詹嘉惠", "start": "2026-03-10", "end": "", "channels": ["秘書季會"], "notes": "無"}, {"title": "農曆_年前後工作事項CHECK LIST及海報", "purpose": "農曆_年前後工作事項CHECK LIST及海報", "audience": "全體業務同仁;秘書;店長", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李沛玟", "start": "2026-02-06", "end": "2026-02-13", "channels": ["首頁"], "notes": ""}, {"title": "【講座報名】社區經營好幫手－社區幫服務講座 開放報名中", "purpose": "為協助業務同仁在日常開發與社區經營中，更順利進入社區、建立關係、累積信任，社區幫團隊將定期舉辦內部教育訓練講座，分享第一線實務經驗與實際操作技巧，協助同仁把「社區經營」做得更有效率。\n本次講座將由社區幫團隊親自分享，如何透過社區幫這個工具，降低進入社區的門檻、增加與管委會及住戶的互動機會，進一步深化社區經營成果。請有興趣參加者，協助填寫報名表單。", "audience": "全體業務同仁", "level": "支持級", "plan": "B-1表", "dept": "生態圈事業處", "owner": "黃柏瑋", "start": "2026-02-05", "end": "2026-02-24", "channels": ["首頁"], "notes": ""}, {"title": "2026集點子大賽", "purpose": "信義公益基金會每年舉辦「集點子大賽」徵求高齡議題的創意巧思，也誠摯邀請集團同仁共襄盛舉一起來發想點子，除了幫助台灣的超高齡社會提出創新解方之外，還有機會贏得最高獎金10,000元。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "公益事業", "owner": "卓韻如", "start": "2026-03-02", "end": "2026-03-10", "channels": ["首頁"], "notes": ""}, {"title": "託穎而出馬上幸福", "purpose": "​​​春節後協助團隊收心快速重新聚焦目標，並以兩週作為關鍵推進期，集中啟動委託行動，為後續成果的穩定累積奠定基礎。", "audience": "全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-02-23", "end": "2026-03-01", "channels": ["首頁"], "notes": ""}, {"title": "(暫定)不動產說明書應記載及不得記載事項新增內容之宣導", "purpose": "1.使分店了解政府政策趨勢 2.法令新增那些規定及生效時間  3.標的物現況說明書及屋況查檢表新增內容 4. 觀看影片後，對「建築能效標示」「綠建築標章」「太陽光電發電設備」有基本的認識。", "audience": "全體業務同仁;店長;秘書;幕僚;區主管", "level": "規範級", "plan": "B-2表", "dept": "鑑價部", "owner": "黃芸琇", "start": "2026-03-25", "end": "2026-04-08", "channels": ["首頁"], "notes": "本來要列入店長月會，因3月店長月會主題不適合，4月店長月會又隔太久，故葉服宣丞建議，首頁BNAAER時間拉長。"}, {"title": "熱賣案源篩選器上線公告", "purpose": "讓同仁知道熱賣案源篩選器有哪些功能好處,操作入口,自發性去使用系統", "audience": "店長;全體業務同仁;區主管;秘書;幕僚", "level": "支持級", "plan": "B-1表", "dept": "仲介產品部", "owner": "陳鄭淡汝", "start": "2026-02-25", "end": "2026-03-06", "channels": ["首頁", "秘書季會"], "notes": ""}, {"title": "人才招募2月行銷圖資-外部推薦專案、MA招募", "purpose": "希望同仁可轉傳給適合參與的親友", "audience": "全體業務同仁", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2026-02-23", "end": "2026-02-28", "channels": ["首頁"], "notes": ""}, {"title": "【買賣委託書修訂通知】成屋版、土地版標書內容調整說明", "purpose": "讓業務單位同仁了解此次契據條文修改之目的及內容", "audience": "全體業務同仁", "level": "規範級", "plan": "其他", "dept": "客戶服務部", "owner": "陳美華", "start": "2026-03-23", "end": "2026-03-31", "channels": ["首頁"], "notes": ""}, {"title": "有關教育訓練部分辦法修訂及流程異動要點說明", "purpose": "了解2026年初部分辦法修訂重點及後續作業流程，前述辦法為：\n(1)外訓補助辦法\n(2)業務同仁師徒制實施要點\n(3)不動產經紀人員考試暨換證作業要點", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "人才發展部", "owner": "江宗翰", "start": "2026-03-10", "end": "", "channels": ["秘書季會"], "notes": ""}, {"title": "土地達人大募集~活動期間，即日起~3/31", "purpose": "說明2026土地達人大募集", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "人才發展部", "owner": "江宗翰", "start": "2026-03-13", "end": "2026-03-31", "channels": ["首頁"], "notes": ""}, {"title": "Homy商城開幕，新會員領購物金", "purpose": "Homy｜信福商城，從家具與精品家電的嚴選，到空間升級所需建材與整體方案，再到專業居家服務，Homy 提供一站式整合體驗，陪伴你打造真正理想的夢想家。\n同仁自用，也推薦客戶使用，\n慶開幕，成為會員送$1500購物金，消費累積點數換現金。", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "生態圈事業處", "owner": "宋珮隱", "start": "2026-03-10", "end": "2026-03-16", "channels": ["首頁"], "notes": ""}, {"title": "例行宣導-端午節禮品選擇", "purpose": "例行活動讓同仁可以選擇端午節禮品(金)", "audience": "信義集團同仁", "level": "支持級", "plan": "其他", "dept": "人力資源部", "owner": "鄭雅君", "start": "2026-04-13", "end": "2026-04-24", "channels": ["首頁"], "notes": ""}, {"title": "例行活動-中秋節禮品金選擇", "purpose": "例行活動-中秋節禮品金選擇", "audience": "信義企業集團", "level": "支持級", "plan": "其他", "dept": "人力資源部", "owner": "鄭雅君", "start": "2026-07-20", "end": "2026-07-31", "channels": ["首頁"], "notes": ""}, {"title": "115年對外參選-解鎖你的專業成就（桃園.新竹.台中.台南.高雄）", "purpose": "鼓勵同仁參與『對外參選』內部初選，代表信義房屋對外參選「金仲獎」或「地方政府優良不動產經紀人員」並有機會由地方公會推薦角逐全國「金仲獎」評審團大獎。突破自我，將信義服務的核心價值向外傳遞。", "audience": "桃竹中南高業務店長同仁", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李欣融", "start": "2026-03-16", "end": "2026-03-22", "channels": ["首頁"], "notes": "無"}, {"title": "信義學堂X金獎導演楊力州帶你在世界最冷的地方，看見最真實的自己", "purpose": "一趟前往南極的冒險，也是一場直面自己的旅程，金獎導演楊力州在信義學堂與你分享極地長征與生命低谷中的重生旅程。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-03-16", "end": "2026-03-20", "channels": ["首頁"], "notes": ""}, {"title": "業務區網路曝光儀表板", "purpose": "使區店主管人都能了解網買相關指標與後續經營狀況：\n\n從區店人角色能追蹤公司重要指標【網買首看率】，包含網路留言填單的後續帶看、成交表現。\n使店主管能了解庫存流量填單數據，分配手上的店內資源；同仁可以參考網路熱度，調整庫存開發或經營策略。", "audience": "店長;秘書;全體業務同仁", "level": "支持級", "plan": "其他", "dept": "網站運營管理部", "owner": "林郁軒", "start": "2026-04-13", "end": "2026-04-21", "channels": ["店主管月會", "秘書月會"], "notes": ""}, {"title": "AI派報", "purpose": "推動 「AI 派報系統」 成為公司業務同仁的標準配備，解決同仁在製作行銷素材時「耗時、美感不一、文案難產」的長期痛點；透過自動化生成技術，讓第一線人員能從繁瑣的設計工作中解脫，將精力專注於高價值的客群經營，進而縮短物件從委託到成交的週期，期望各位主管能帶領團隊全面導入，運用 AI 科技極大化全台店頭的開發戰鬥力。", "audience": "店長;全體業務同仁;秘書", "level": "支持級", "plan": "B-2表", "dept": "ＡＩ應用發展部", "owner": "許筑婷", "start": "2026-04-07", "end": "2026-04-14", "channels": ["首頁", "全公司月會（幕僚）"], "notes": ""}, {"title": "【新功能上線】產調中物件收藏通知＋接待系統顯示優化", "purpose": "知道有新功能可以幫助提升作業效率", "audience": "區主管;店長;全體業務同仁;幕僚;秘書", "level": "支持級", "plan": "其他", "dept": "仲介產品部", "owner": "陳鄭淡汝", "start": "2026-03-23", "end": "2026-03-31", "channels": ["首頁"], "notes": ""}, {"title": "【雙北台中】優先體驗｜社區 4.0 資訊自動補充計畫", "purpose": "社區 4.0 資訊自動補充計畫！為優化社區資料完整性，系統導入自動化使照比對機制。經由爬取、比對與自動填補目前缺少資料的欄位，有效省去同仁重複翻找資料、填寫資料的負擔，讓團隊專注於更有價值的核心業務。", "audience": "雙北台中店長、業務、秘書；業服部、數位智能處", "level": "支持級", "plan": "B-2表", "dept": "仲介產品部", "owner": "陳盈如", "start": "2026-03-30", "end": "2026-04-10", "channels": ["首頁"], "notes": ""}, {"title": "成交助攻團GO!", "purpose": "鼓勵同仁互相留言幫助成交，營造正面氛圍", "audience": "全體業務同仁", "level": "支持級", "plan": "B-2表", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-03-16", "end": "2026-03-22", "channels": ["首頁"], "notes": ""}, {"title": "人資創新招募《信義雙7明日之星》", "purpose": "宣傳人資新推出的《信義雙7明日之星》方案，並促使同仁使用行銷圖資轉傳給適合的親友，帶動內部推薦人數", "audience": "全體業務同仁", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2026-03-17", "end": "2026-03-23", "channels": ["首頁"], "notes": "人資已有申請內網橫幅，此為公布欄>活動訊息之申請"}, {"title": "SinyiNote系統上線說明", "purpose": "四大場域會議的議程、紀錄及區主管總結將全面改於 SinyiNote 登打。希望透過統一作業平台，讓區主管、店長、同仁及秘書都能直接在系統完成會議相關作業，減少重複登打與人工轉換流程，提升整體作業效率，也讓會議資訊更即時、完整被運用。", "audience": "區主管;店長;秘書", "level": "支持級", "plan": "B-2表", "dept": "業務服務部", "owner": "辜佳慧", "start": "2026-04-13", "end": "2026-04-21", "channels": ["店主管月會", "秘書月會"], "notes": ""}, {"title": "公平競爭及經紀業倫理規範線上課程", "purpose": "1.使業務人員遇到競爭案件時，能先判斷紅線、面對同業衝突時，能夠依循處理、與客戶溝通時，能用安全話術。\n2.降低被業務同仁客訴、被告、被懲處及降低品牌聲譽風險。\n3.使業務同仁了解公平競爭及倫理規範界線以執行業務。\n4.公平地開發銷售競爭、妥適客戶溝通、發生爭議時可自我保護。", "audience": "區主管;店長;全體業務同仁;秘書", "level": "施策級", "plan": "B-2表", "dept": "法制室", "owner": "杜中平", "start": "2026-04-20", "end": "2026-05-04", "channels": ["首頁", "Email", "店主管月會", "秘書月會"], "notes": ""}, {"title": "2026年帳篷申請說明", "purpose": "讓分店清楚了解2026年帳篷申請辦法與費用成本歸屬", "audience": "店長;秘書", "level": "支持級", "plan": "其他", "dept": "行銷部", "owner": "吳佩芸", "start": "2026-03-30", "end": "2026-04-30", "channels": ["首頁", "店主管月會", "秘書月會"], "notes": ""}, {"title": "業務支持活動調查", "purpose": "讓未來的支持活動更貼近前線的需求，針對區店主管作滿意度調查。", "audience": "區主管;店長", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-04-10", "end": "2026-04-10", "channels": ["Email"], "notes": ""}, {"title": "與同業合宜交往原則", "purpose": "希望前線理解與同業合宜交往的原則", "audience": "店長;區主管", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-05-11", "end": "", "channels": ["店主管月會"], "notes": ""}, {"title": "【社區服務4.0 | 台中彰化專屬】快手店長必備！社區建檔免等待", "purpose": "1.介紹台中彰化社區自動建置+店長如何將系統自建社區轉『有效社區』來經營。\n2.社區自動補充、智慧對照兩個社區功能介紹", "audience": "中區業務、秘書；業服部、數位智能處", "level": "支持級", "plan": "B-2表", "dept": "仲介產品部", "owner": "陳盈如", "start": "2026-04-29", "end": "2026-05-15", "channels": ["首頁"], "notes": ""}, {"title": "樂居X信義企業帳戶升級計畫", "purpose": "6 月底將推出「樂居社區達人企業帳戶」升級服務。系統將化身您的專屬管家，無需手動維護即可享自動填寫/更新個人職稱資訊及照片，實現「一鍵註冊、自動同步」的便利體驗。", "audience": "店長;全體業務同仁;幕僚", "level": "支持級", "plan": "B-2表", "dept": "仲介產品部", "owner": "陳盈如", "start": "2026-06-30", "end": "", "channels": ["首頁", "店主管月會", "秘書月會"], "notes": ""}, {"title": "暫時關閉分店損益兩平試算系統", "purpose": "使店長知道損益兩平系統因維護作業暫時關閉", "audience": "店長;區主管", "level": "支持級", "plan": "其他", "dept": "財務部", "owner": "柯季寧", "start": "2026-04-20", "end": "2026-04-30", "channels": ["首頁"], "notes": ""}, {"title": "分店海報更新作業", "purpose": "請各分店注意海報配送日期，並於指定日期前完成更新。同步附上影音化的海報內容，再次提供給同仁更深入理解品牌優勢。", "audience": "全體業務同仁;秘書;店長", "level": "施策級", "plan": "B-1表", "dept": "行銷部", "owner": "張晏甄", "start": "2026-04-20", "end": "2026-04-26", "channels": ["首頁"], "notes": ""}, {"title": "營業秘密保護與真實案例解析(E學院線上課程)", "purpose": "透過案例分享，強化同仁的營密保護觀念", "audience": "幕僚;秘書;全體業務同仁;店長;區主管", "level": "規範級", "plan": "B-2表", "dept": "法制室", "owner": "郭亮妤、林育伶", "start": "2026-05-11", "end": "2026-06-30", "channels": ["首頁", "Email"], "notes": ""}, {"title": "廣告 與 AI (我先暫訂，以啟新簡報為準)", "purpose": "溝通AI照片與廣告不實的關係，並宣導店主管在審查時要把關好", "audience": "店長;區主管;全體業務同仁", "level": "施策級", "plan": "其他", "dept": "客戶服務部", "owner": "朱啟新", "start": "2026-05-11", "end": "", "channels": ["店主管月會"], "notes": ""}, {"title": "通訊軟體 Lync 退場通知", "purpose": "為提升公司整體協作效率並統一溝通平台\n\n自2026年4月30日（週四）起， Lync 將正式停止服務並全面退場\n\n屆時，全體同仁之即時通訊，請使用Avaya作為溝通平台", "audience": "區主管;店長;秘書;幕僚", "level": "支持級", "plan": "其他", "dept": "資服資安管理部", "owner": "李妮臻", "start": "2026-04-23", "end": "2026-05-05", "channels": ["首頁"], "notes": ""}, {"title": "安信官網 #訂閱電子報 功能上線！！", "purpose": "訂閱安信電子報，順利接收不動產情報！\n★房產趨勢→安信週報、信義企研\n★獨家彙整→危老都更統計、造價行情", "audience": "所有人", "level": "支持級", "plan": "其他", "dept": "安信安新", "owner": "古佩臻", "start": "2026-04-24", "end": "2026-04-27", "channels": ["首頁"], "notes": ""}, {"title": "勤假調整宣導", "purpose": "傳達調整原因以及請同仁遵守新規定，落實辦法", "audience": "秘書", "level": "規範級", "plan": "其他", "dept": "人力資源部", "owner": "施淳雅", "start": "", "end": "", "channels": [], "notes": ""}, {"title": "五月雙量麵活動", "purpose": "提升同仁拜看及帶看量", "audience": "全體業務同仁", "level": "支持級", "plan": "其他", "dept": "業務服務部", "owner": "李悅嘉", "start": "2026-05-04", "end": "2026-05-10", "channels": ["首頁"], "notes": ""}, {"title": "【官網新功能上線】社區頁 FAQ 全新升級，打造 AI 搜尋時代的流量利器", "purpose": "分享官網「社區頁 FAQ」新功能上線成果，說明其在 AI 搜尋時代的流量戰略價值。\n透過此宣導讓全體同仁掌握這項數位利器，協助同仁在面對客戶時，能利用結構化的專業內容建立權威感，並有效引導潛在客戶轉化，提升整體數位競爭力。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "網站運營管理部", "owner": "朱昱僑", "start": "2026-05-13", "end": "2026-05-19", "channels": ["首頁", "Email"], "notes": "需求:\n橫幅bn 5/13-5/19\n公告 5/20-5/26"}, {"title": "業務單位勤假調整說明", "purpose": "宣導業務單位勤假調整案", "audience": "區主管;秘書;全體業務同仁;店長", "level": "規範級", "plan": "其他", "dept": "人力資源部", "owner": "陳麗琳 陳宗琪 施淳雅", "start": "2026-05-12", "end": "2026-07-30", "channels": ["全公司月會（幕僚）", "區主管交流會", "秘書月會"], "notes": ""}, {"title": "圓夢啟發衡量機制", "purpose": "了解接下來做什麼怎麼做", "audience": "區主管", "level": "施策級", "plan": "B-1表", "dept": "業務服務部", "owner": "陳繼寗", "start": "2026-05-12", "end": "", "channels": ["區主管交流會"], "notes": ""}, {"title": "租賃案件格局圖申請說明", "purpose": "秘書小組長能協助向同業務區內秘書宣導說明", "audience": "秘書小組長", "level": "支持級", "plan": "其他", "dept": "鑑價部", "owner": "許素貞", "start": "2026-05-19", "end": "", "channels": ["秘書月會"], "notes": ""}, {"title": "社區精緻銷講", "purpose": "期望業務幕僚各司其職，發揮所長。透過點擊物件銷講上的社區精緻銷講頁籤，不用自行蒐集資料，即可了解社區資訊。在服務客戶期間，更好地闡述社區特色。", "audience": "全體業務同仁;區主管;店長;依各業務區社區之生產排程，排定溝通時間，溝通對象含區主管/店長/業務/秘書。", "level": "支持級", "plan": "B-2表", "dept": "轉型辦公室", "owner": "郭永媞", "start": "2026-05-04", "end": "", "channels": ["首頁"], "notes": ""}, {"title": "AI時代真正拉開能力差距的，是——你問了什麼問題", "purpose": "當AI開始替我們分析、判斷甚至做決定，真正關鍵的能力，不再只是「找到答案」，而是能否提出對的問題、做出屬於自己的選擇。本場講座帶你重新思考：在科技高度介入的時代，什麼該交給系統，什麼必須自己掌握，建立不被取代的決策能力。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-05-05", "end": "2026-05-08", "channels": ["首頁"], "notes": ""}, {"title": "信義學堂高雄場！小坪數也能住得好：動線設計打造高效生活", "purpose": "空間變小，不代表生活品質要妥協。關鍵在於動線與使用方式的重新設計。本場從實際案例出發，分享如何透過空間規劃、收納整合與視覺延伸，在有限坪數中提升生活效率與舒適度，打造真正符合現代需求的居住樣貌。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-05-13", "end": "2026-05-17", "channels": ["首頁"], "notes": ""}, {"title": "高壓時代的情緒管理：用合氣道化解衝突與壓力", "purpose": "面對工作與人際壓力，多數人只剩「對抗」或「逃避」兩種選擇。合氣道提供第三種可能——不硬碰、不壓抑，而是轉化。本場從武道哲學出發，帶你理解如何在衝突中保持穩定，將壓力轉為助力，提升面對挑戰的心理韌性。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-06-08", "end": "2026-06-12", "channels": ["首頁"], "notes": ""}, {"title": "信義學堂台中場│用旅行看懂生活美學：南法建築與酒莊的設計魅力", "purpose": "一座城市的風格，來自建築與文化的累積。從南法到孛艮地，本場帶你透過建築設計與酒莊空間，看見美學如何融入日常生活。理解空間背後的文化脈絡，也讓我們重新思考：什麼是好的生活樣貌。", "audience": "區主管;店長;全體業務同仁;秘書;幕僚", "level": "支持級", "plan": "B-2表", "dept": "公益事業", "owner": "盧姵蓉", "start": "2026-06-23", "end": "2026-06-27", "channels": ["首頁"], "notes": ""}, {"title": "人才招募行銷圖資：信義雙7明日之星、5/16士林北投淡水工作說明會", "purpose": "內部同仁轉傳行銷圖資給親友或客戶，邀約他們投遞履歷或者參加說明會，藉此增加人才招募履歷量", "audience": "全體業務同仁", "level": "支持級", "plan": "B-1表", "dept": "行銷部", "owner": "孫以琳", "start": "2026-04-30", "end": "2026-05-06", "channels": ["首頁"], "notes": ""}, {"title": "信義雙7明日之星辦法與系統查詢", "purpose": "了解信義雙7明日之星的計畫說明，自3/24起入職的新進業務適用，店主管可以透過計畫制度借力使力，培養新人為分店戰力。", "audience": "店長;區主管;秘書", "level": "支持級", "plan": "A表", "dept": "人力資源部", "owner": "鄧琬婷", "start": "2026-05-11", "end": "2026-05-25", "channels": ["首頁", "Email", "店主管月會", "秘書季會"], "notes": ""}, {"title": "年前招募加碼活動​", "purpose": "年前555加碼活動說明與交流​", "audience": "區主管", "level": "施策級", "plan": "A表", "dept": "人力資源部", "owner": "莊若妤", "start": "2026-01-09", "end": "2026-02-20", "channels": ["首頁", "區主管交流會"], "notes": ""}, {"title": "網路留言議題｜進度彙整與後續說明​", "purpose": "第一線反應無效網路留言之議題，總部有進行彙整與網站分析，並完成應對說帖，進行統一說明。", "audience": "區主管", "level": "支持級", "plan": "其他", "dept": "網站運營管理部", "owner": "溫家政", "start": "2026-01-13", "end": "", "channels": ["區主管交流會"], "notes": ""}, {"title": "面試流程提醒&Q1招募555方案​", "purpose": "1.對於現行招面試制進行流程優或與解說，期望藉由說明釐清常見問題。​\n\n2.年前卡位金加碼活動正式說明。", "audience": "區主管", "level": "施策級", "plan": "其他", "dept": "人力資源部", "owner": "莊若妤", "start": "2026-01-13", "end": "", "channels": ["區主管交流會"], "notes": ""}]
+
+let allData = EMBEDDED_DATA.map((d,i)=>({...d, id: i+1}));
+let filtered = [];
+let currentPage = 1;
+const PAGE_SIZE = 20;
+let levelChart, monthChart, channelChart;
+
+function init(data) {
+  allData = data.map((d,i)=>({...d, id:i+1}));
+  buildDeptFilter();
+  applyFilters();
+  renderCharts(allData);
+  document.getElementById('m-total').textContent = allData.length;
+  document.getElementById('m-rule').textContent = allData.filter(d=>d.level==='規範級').length;
+  document.getElementById('m-action').textContent = allData.filter(d=>d.level==='施策級').length;
+  document.getElementById('m-support').textContent = allData.filter(d=>d.level==='支持級').length;
+  document.getElementById('m-depts').textContent = new Set(allData.map(d=>d.dept).filter(Boolean)).size;
+}
+
+function buildDeptFilter() {
+  const depts = [...new Set(allData.map(d=>d.dept).filter(Boolean))].sort();
+  const sel = document.getElementById('f-dept');
+  sel.innerHTML = '<option value="">全部單位</option>' + depts.map(d=>`<option value="${d}">${d}</option>`).join('');
+}
+
+function applyFilters() {
+  const lv = document.getElementById('f-level').value;
+  const dp = document.getElementById('f-dept').value;
+  const ch = document.getElementById('f-channel').value;
+  const mo = document.getElementById('f-month').value;
+  filtered = allData.filter(d => {
+    if(lv && d.level !== lv) return false;
+    if(dp && d.dept !== dp) return false;
+    if(ch && !d.channels.includes(ch)) return false;
+    if(mo) {
+      if(mo === '2026-06') {
+        if(!d.start || d.start < '2026-06-01') return false;
+      } else {
+        if(!d.start || !d.start.startsWith(mo)) return false;
+      }
+    }
+    return true;
+  });
+  currentPage = 1;
+  document.getElementById('result-count').textContent = `共 ${filtered.length} 筆`;
+  renderTable();
+}
+
+function renderTable() {
+  const start = (currentPage-1)*PAGE_SIZE;
+  const page = filtered.slice(start, start+PAGE_SIZE);
+  const levelClass = {支持級:'b-support', 施策級:'b-action', 規範級:'b-rule'};
+  document.getElementById('tbody').innerHTML = page.length ? page.map((d,i) => `
+    <tr title="${d.purpose || ''}">
+      <td class="col-no" style="color:var(--text3);font-size:12px">${d.id}</td>
+      <td class="col-title" title="${d.title}">${d.title}</td>
+      <td class="col-dept" title="${d.dept}">${d.dept||'—'}</td>
+      <td class="col-owner" title="${d.owner}">${d.owner||'—'}</td>
+      <td class="col-level"><span class="badge ${levelClass[d.level]||'b-support'}">${d.level||'—'}</span></td>
+      <td class="col-ch">${d.channels.map(c=>`<span class="ch-tag">${c}</span>`).join('')||'—'}</td>
+      <td class="col-start">${d.start||'—'}</td>
+      <td class="col-end">${d.end||'—'}</td>
+    </tr>
+  `).join('') : '<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text3);font-size:13px">無符合條件的議題</td></tr>';
+  renderPagination();
+}
+
+function renderPagination() {
+  const total = Math.ceil(filtered.length/PAGE_SIZE);
+  const pg = document.getElementById('pagination');
+  if(total <= 1){ pg.innerHTML=''; return; }
+  let btns = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>‹</button>`;
+  for(let i=1;i<=total;i++) {
+    if(i===1||i===total||Math.abs(i-currentPage)<=2) btns += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    else if(Math.abs(i-currentPage)===3) btns += `<span class="page-info">…</span>`;
+  }
+  btns += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===total?'disabled':''}>›</button>`;
+  btns += `<span class="page-info">${(currentPage-1)*PAGE_SIZE+1}–${Math.min(currentPage*PAGE_SIZE,filtered.length)} / ${filtered.length}</span>`;
+  pg.innerHTML = btns;
+}
+function goPage(p){ currentPage=p; renderTable(); }
+
+function renderCharts(data) {
+  const LEVEL_COLORS = { 支持級:'#2e7d32', 施策級:'#7c5000', 規範級:'#b71c1c' };
+  const levelCounts = { 支持級:0, 施策級:0, 規範級:0 };
+  data.forEach(d=>{ if(levelCounts[d.level]!==undefined) levelCounts[d.level]++; });
+  const levelLabels = Object.keys(levelCounts);
+  const levelVals = Object.values(levelCounts);
+  const levelColors = levelLabels.map(l=>LEVEL_COLORS[l]);
+  if(levelChart) levelChart.destroy();
+  levelChart = new Chart(document.getElementById('levelChart'), {
+    type:'doughnut',
+    data:{ labels: levelLabels, datasets:[{data:levelVals, backgroundColor:levelColors, borderWidth:3, borderColor:'#fff'}]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }
+  });
+  document.getElementById('level-legend').innerHTML = levelLabels.map((l,i)=>`
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${levelColors[i]}"></div>
+      ${l}
+      <span class="legend-count">${levelVals[i]}</span>
+    </div>`).join('');
+
+  const months = ['2025-12','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06~'];
+  const monthLabels = ['12月','1月','2月','3月','4月','5月','6月+'];
+  const monthCounts = months.map((m,i)=> data.filter(d=> d.start && (i===6 ? d.start>='2026-06-01' : d.start.startsWith(m))).length);
+  if(monthChart) monthChart.destroy();
+  monthChart = new Chart(document.getElementById('monthChart'), {
+    type:'bar',
+    data:{ labels:monthLabels, datasets:[{data:monthCounts, backgroundColor:'#b5d4f4', borderRadius:4, borderSkipped:false}]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{font:{size:11}}, grid:{display:false}, autoSkip:false},
+               y:{ticks:{stepSize:5,font:{size:11}}, grid:{color:'rgba(0,0,0,0.05)'}} }
+    }
+  });
+
+  const chNames=['首頁','Email','店主管月會','秘書月會','區主管交流會','秘書季會','全公司月會（幕僚）','全公司月會（休息）','經營實踐會'];
+  const chCounts = chNames.map(c=>data.filter(d=>d.channels.includes(c)).length);
+  const sorted = chNames.map((n,i)=>({n,c:chCounts[i]})).sort((a,b)=>b.c-a.c);
+  const wrap = document.getElementById('channelChart').parentElement;
+  wrap.style.height = Math.max(160, sorted.length*32+40)+'px';
+  if(channelChart) channelChart.destroy();
+  channelChart = new Chart(document.getElementById('channelChart'), {
+    type:'bar',
+    data:{ labels:sorted.map(s=>s.n), datasets:[{data:sorted.map(s=>s.c), backgroundColor:'#9fd4b5', borderRadius:4, borderSkipped:false}]},
+    options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{stepSize:10,font:{size:11}}, grid:{color:'rgba(0,0,0,0.05)'}},
+               y:{ticks:{font:{size:11}}, grid:{display:false}} }
+    }
+  });
+}
+
+function parseFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if(ext==='csv') {
+    const r = new FileReader();
+    r.onload = e => {
+      const result = Papa.parse(e.target.result, {header:true, skipEmptyLines:true});
+      init(mapFields(result.data));
+      document.getElementById('data-source-tag').textContent = file.name;
+    };
+    r.readAsText(file, 'UTF-8');
+  } else {
+    const r = new FileReader();
+    r.onload = e => {
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:true, dateNF:'yyyy-mm-dd'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, {defval:'', raw:false, dateNF:'yyyy-mm-dd'});
+      init(mapFields(rows));
+      document.getElementById('data-source-tag').textContent = file.name;
+    };
+    r.readAsArrayBuffer(file);
+  }
+}
+
+function excelDateToStr(v) {
+  if(!v || v === '' || v === 'nan' || v === 'NaT') return '';
+  // Already a yyyy-mm-dd string
+  if(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0,10);
+  // JS Date object (from cellDates:true)
+  if(v instanceof Date && !isNaN(v)) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth()+1).padStart(2,'0');
+    const d = String(v.getDate()).padStart(2,'0');
+    return `${y}-${m}-${d}`;
+  }
+  // Numeric Excel serial (fallback)
+  if(typeof v === 'number' && v > 10000) {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    const y = d.getUTCFullYear();
+    const mo = String(d.getUTCMonth()+1).padStart(2,'0');
+    const dy = String(d.getUTCDate()).padStart(2,'0');
+    return `${y}-${mo}-${dy}`;
+  }
+  // m/d/yyyy or d/m/yyyy
+  const s = String(v).trim();
+  if(s.includes('/')) {
+    const parts = s.split('/');
+    if(parts.length===3) return `${parts[2]}-${String(parts[0]).padStart(2,'0')}-${String(parts[1]).padStart(2,'0')}`;
+  }
+  return s || '';
+}
+
+function mapFields(rows) {
+  const fm = {
+    title:   ['議題名稱','title','議題','名稱','topic'],
+    purpose: ['目的','purpose'],
+    audience:['溝通(宣導)對象','audience','對象'],
+    level:   ['分級判定','level','分級'],
+    dept:    ['負責人單位名稱','department','dept','部門','單位'],
+    owner:   ['負責同仁姓名','owner','responsible'],
+    start:   ['開始日期','start','開始'],
+    end:     ['結束日期','end','結束'],
+  };
+
+  // 管道合併規則：每個管道列出「欄名包含此關鍵字」就算命中
+  // 同一管道可能對應多個欄位（新舊表單版本），只要任一有值即算使用
+  const CHANNEL_RULES = [
+    { label: '首頁',           keywords: ['內部首頁功能'] },
+    { label: 'Email',          keywords: ['使用E-mail', '使用e-mail'] },
+    { label: '全公司月會（幕僚）', keywords: ['全公司月會-幕僚', '全公司月會-幕僚時間'] },
+    { label: '全公司月會（休息）', keywords: ['全公司月會-休息', '全公司月會-休息時間'] },
+    { label: '店主管月會',      keywords: ['店主管月會'] },
+    { label: '區主管交流會',    keywords: ['區主管線上交流會'] },
+    { label: '秘書月會',       keywords: ['秘書小組長月會'] },
+    { label: '秘書季會',       keywords: ['全體秘書季會'] },
+    { label: '經營實踐會',     keywords: ['區主管經營實踐會'] },
+  ];
+
+  return rows.map(row => {
+    const keys = Object.keys(row);
+    const out = { channels: [], notes: '' };
+
+    // 基本欄位對應
+    for (const [field, aliases] of Object.entries(fm)) {
+      const match = keys.find(k => aliases.some(a => k.toLowerCase().includes(a.toLowerCase())));
+      let v = match ? row[match] : '';
+      if (field === 'start' || field === 'end') {
+        v = excelDateToStr(v);
+      } else {
+        v = String(v || '').trim();
+        if (v === 'nan' || v === 'NaT') v = '';
+      }
+      out[field] = v;
+    }
+
+    // 管道欄位：合併同義欄，任一有值即標記為使用此管道
+    for (const rule of CHANNEL_RULES) {
+      const hit = keys.some(k => {
+        const kNorm = k.toLowerCase().replace(/\s+/g, '').replace(/ /g, '');
+        return rule.keywords.some(kw => {
+          const kwNorm = kw.toLowerCase().replace(/\s+/g, '');
+          return kNorm.includes(kwNorm);
+        }) && String(row[k] || '').trim() !== '' && String(row[k] || '').trim() !== 'nan';
+      });
+      if (hit) out.channels.push(rule.label);
+    }
+
+    return out;
+  });
+}
+
+document.getElementById('file-input').addEventListener('change', e=>{ if(e.target.files[0]) parseFile(e.target.files[0]); });
+document.getElementById('updated-tag').textContent = '2026 年度 — 共 '+allData.length+' 項議題';
+
+// ── SharePoint Sync ──
+const SP_KEY = 'sp_excel_url';
+
+function setSyncStatus(state, text) {
+  const status = document.getElementById('sync-status');
+  const dot = document.getElementById('sync-dot');
+  const label = document.getElementById('sync-text');
+  if (!status) return;
+  status.style.display = 'flex';
+  dot.className = 'sync-dot ' + state;
+  label.textContent = text;
+}
+
+function gvizTableToRows(table) {
+  const cols = table.cols.map(c => c.label || c.id);
+  return (table.rows || []).map(row => {
+    const obj = {};
+    row.c.forEach((cell, i) => {
+      let v = '';
+      if (cell && cell.v !== null && cell.v !== undefined) {
+        const raw = String(cell.v);
+        if (raw.startsWith('Date(')) {
+          const m = raw.match(/Date\((\d+),(\d+),(\d+)\)/);
+          if (m) v = m[1] + '-' + String(+m[2]+1).padStart(2,'0') + '-' + String(+m[3]).padStart(2,'0');
+          else v = cell.f || raw;
+        } else {
+          v = (cell.f !== undefined && cell.f !== null) ? String(cell.f) : raw;
+        }
+      }
+      obj[cols[i]] = v;
+    });
+    return obj;
+  });
+}
+
+async function fetchFromSharePoint(url, silent) {
+  if (!url) return;
+  if (!silent) setSyncStatus('loading', '同步中…');
+  try {
+    let rows;
+    const gsMatch = url.match(/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (gsMatch) {
+      const sheetId = gsMatch[1];
+      const gidMatch = url.match(/gid=([0-9]+)/);
+      const gid = gidMatch ? gidMatch[1] : '0';
+      const gvizUrl = 'https://docs.google.com/spreadsheets/d/' + sheetId + '/gviz/tq?tqx=out:json&gid=' + gid;
+        console.log('[Sync] Fetching:', gvizUrl);
+      const resp = await fetch(gvizUrl);
+      console.log('[Sync] HTTP status:', resp.status, resp.statusText);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status + ' — 請確認試算表已設為公開檢視');
+      const text = await resp.text();
+      console.log('[Sync] Response length:', text.length, '| First 200:', text.slice(0,200));
+      const firstBrace = text.indexOf('{');
+      const lastBrace = text.lastIndexOf('}');
+      if (firstBrace === -1) throw new Error('回應不含 JSON，可能試算表未公開或試算表 ID 錯誤');
+      const jsonStr = text.slice(firstBrace, lastBrace + 1);
+      let data;
+      try { data = JSON.parse(jsonStr); } catch(e) { throw new Error('JSON 解析失敗：' + e.message); }
+      console.log('[Sync] Parsed status:', data.status, '| table cols:', data.table?.cols?.length);
+      if (!data.table) throw new Error('無 table 欄位，status=' + data.status + '，請確認已公開共用');
+      rows = gvizTableToRows(data.table);
+    } else {
+      let downloadUrl = url;
+      if (url.includes('1drv.ms') || url.includes('onedrive.live.com')) {
+        downloadUrl = url.replace('redir?', 'download?').replace('embed?', 'download?');
+      } else {
+        try { const u = new URL(url); u.searchParams.set('download','1'); downloadUrl = u.toString(); } catch(e){}
+      }
+      const resp = await fetch(downloadUrl);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const buf = await resp.arrayBuffer();
+      const wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true, dateNF:'yyyy-mm-dd'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rows = XLSX.utils.sheet_to_json(ws, {defval:'', raw:false, dateNF:'yyyy-mm-dd'});
+    }
+    init(mapFields(rows));
+    const now = new Date().toLocaleString('zh-TW', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    setSyncStatus('ok', '已同步 ' + now);
+    document.getElementById('sp-btn').classList.add('linked');
+    document.getElementById('sp-btn').textContent = '☁ 已連結雲端';
+    return true;
+  } catch(err) {
+    setSyncStatus('err', '✗ ' + err.message);
+    console.error('[Sync] FAILED:', err.message, err);
+    return false;
+  }
+}
+
+function openSpModal() {
+  const saved = localStorage.getItem(SP_KEY) || '';
+  document.getElementById('sp-url-input').value = saved || 'https://docs.google.com/spreadsheets/d/1-_tRelOca1-0eCXlevO4gG4e-LpiFKP9CUBMbA57IRw/edit?usp=sharing';
+  document.getElementById('sp-clear-btn').style.display = saved ? 'block' : 'none';
+  document.getElementById('modal-overlay').classList.add('open');
+}
+function closeSpModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+async function saveSpUrl() {
+  const url = document.getElementById('sp-url-input').value.trim();
+  if (!url) { alert('請輸入分享連結'); return; }
+  localStorage.setItem(SP_KEY, url);
+  closeSpModal();
+  const ok = await fetchFromSharePoint(url, false);
+  if (!ok) {
+    setSyncStatus('err', '連結設定失敗，請確認連結是否正確');
+  }
+}
+
+function clearSpUrl() {
+  if (!confirm('確定要清除 SharePoint 連結嗎？')) return;
+  localStorage.removeItem(SP_KEY);
+  document.getElementById('sp-url-input').value = '';
+  document.getElementById('sp-btn').classList.remove('linked');
+  document.getElementById('sp-btn').textContent = '☁ 雲端同步設定';
+  document.getElementById('sync-status').style.display = 'none';
+  closeSpModal();
+}
+
+// Auto-sync on load — default to pre-configured Google Sheet
+(async () => {
+  if (!localStorage.getItem(SP_KEY)) {
+    localStorage.setItem(SP_KEY, 'https://docs.google.com/spreadsheets/d/1-_tRelOca1-0eCXlevO4gG4e-LpiFKP9CUBMbA57IRw/edit?usp=sharing');
+  }
+  const saved = localStorage.getItem(SP_KEY);
+  setSyncStatus('loading', '自動同步中…');
+  await fetchFromSharePoint(saved, true);
+})();
+
+init(allData);
+</script>
+</body>
+</html>
